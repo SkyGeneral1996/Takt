@@ -7,5 +7,12 @@ gradle.beforeSettings { settings ->
 }
 gradle.beforeProject { project ->
     project.buildscript.repositories.maven { url = uri(centralMirror) }
-    project.repositories.maven { url = uri(centralMirror) }
+    // Flutter's included Gradle build forbids adding project repositories.
+    // Rewrite existing Central declarations instead of adding another one.
+    project.repositories.configureEach { repository ->
+        if (repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository
+                && repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            repository.url = uri(centralMirror)
+        }
+    }
 }
