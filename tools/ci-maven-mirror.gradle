@@ -3,6 +3,7 @@
 def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
+    settings.pluginManagement.repositories.gradlePluginPortal()
     settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
 }
 gradle.beforeProject { project ->

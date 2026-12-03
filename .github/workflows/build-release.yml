@@ -29,7 +29,8 @@ jobs:
         run: |
           mkdir -p ~/.gradle/init.d
           cp tools/ci-maven-mirror.gradle ~/.gradle/init.d/
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: android-cache
         with:
           path: |
             ~/.gradle/caches
@@ -63,6 +64,15 @@ jobs:
             build/flutter/build/reports/
           if-no-files-found: ignore
           retention-days: 7
+      - uses: actions/cache/save@v4
+        if: always() && steps.android-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+            ~/flutter
+          key: android-flet-1.1.4-${{ runner.os }}-${{ hashFiles('pyproject.toml', 'extensions/**') }}
 
   windows:
     runs-on: windows-2022
