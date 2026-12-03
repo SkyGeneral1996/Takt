@@ -1,0 +1,11 @@
+// Maven Central can throttle shared GitHub runner addresses (HTTP 429).
+// Prefer its Google-hosted HTTPS mirror; retain the normal plugin/Google repos.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
+    settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
+}
+gradle.beforeProject { project ->
+    project.buildscript.repositories.maven { url = uri(centralMirror) }
+    project.repositories.maven { url = uri(centralMirror) }
+}

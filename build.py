@@ -274,4 +274,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Redirected Windows CI output otherwise uses an ANSI code page which
+    # cannot represent the Russian build messages.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

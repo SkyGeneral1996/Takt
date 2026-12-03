@@ -25,6 +25,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Configure Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp tools/ci-maven-mirror.gradle ~/.gradle/init.d/
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+            ~/flutter
+          key: android-flet-1.1.4-${{ runner.os }}-${{ hashFiles('pyproject.toml', 'extensions/**') }}
       - name: Install build dependencies
         run: |
           python -m venv .venv
