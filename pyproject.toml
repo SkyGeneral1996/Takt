@@ -28,7 +28,7 @@ build_number = 6
 "android.permission.RECEIVE_BOOT_COMPLETED" = true
 
 [tool.flet.android]
-min_sdk_version = 23
+min_sdk_version = 24
 dependencies = ["flet-takt-arrival==0.6.0"]
 
 [tool.flet.android.dev_packages]
