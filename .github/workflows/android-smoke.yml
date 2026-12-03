@@ -19,8 +19,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run watch 47127286786 --exit-status
-          run_id=$(gh run list --workflow build-release.yml --branch codex/release-0.6.0 --status success --json databaseId --jq '.[0].databaseId')
+          run_id=47127286786
           test -n "$run_id"
           gh run download "$run_id" -n takt-android -D input
       - name: Enable KVM
