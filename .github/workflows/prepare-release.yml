@@ -45,3 +45,8 @@ jobs:
           fi
           gh release upload v0.6.0 release/Takt-Android.apk release/Takt-Code.zip release/Takt-Setup.exe release/Takt-Portable.exe --clobber
           gh release upload v0.6.0 release/update-manifest.json release/update-manifest.json.sig --clobber
+
+      - name: Publish after successful Android launch check
+        run: |
+          test "$(gh run view 47129620326 --json conclusion --jq '.conclusion')" = success
+          gh release edit v0.6.0 --draft=false --latest
