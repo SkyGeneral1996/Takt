@@ -1,0 +1,47 @@
+name: Prepare Takt draft release
+
+on:
+  push:
+    branches: ['codex/publish-0.6.0']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified build artifacts
+        run: |
+          config=.github/release-assets/v0.6.0/config.json
+          android_run=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["android_run_id"])' "$config")
+          windows_run=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["windows_run_id"])' "$config")
+          gh run download "$android_run" -n takt-android -D input/android
+          gh run download "$windows_run" -n takt-windows -D release
+      - name: Restore locally applied APK signature
+        run: |
+          python tools/restore_apk_signature.py input/android/Takt-Android.apk .github/release-assets/v0.6.0/apk-signature.json.gz.b64 release/Takt-Android.apk
+          cp input/android/Takt-Code.zip release/Takt-Code.zip
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$signer" verify --verbose --print-certs release/Takt-Android.apk | tee apk-signature.txt
+          grep -q '6b09db90b1f8c6629ab2174ea22ec2e3ba85d36efdb5285813c05f0b4b31b9cf' apk-signature.txt
+          cp .github/release-assets/v0.6.0/update-manifest.json release/
+          base64 --decode .github/release-assets/v0.6.0/update-manifest.json.sig.b64 > release/update-manifest.json.sig
+      - name: Create or refresh draft
+        run: |
+          config=.github/release-assets/v0.6.0/config.json
+          source_sha=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_commit"])' "$config")
+          if gh release view v0.6.0 --json isDraft --jq '.isDraft' > existing-draft.txt; then
+            test "$(cat existing-draft.txt)" = true
+            gh release edit v0.6.0 --title 'Takt 0.6.0 — напоминания по прибытию и справка' --notes-file docs/RELEASE-0.6.0.md
+          else
+            gh release create v0.6.0 --draft --target "$source_sha" --title 'Takt 0.6.0 — напоминания по прибытию и справка' --notes-file docs/RELEASE-0.6.0.md
+          fi
+          gh release upload v0.6.0 release/Takt-Android.apk release/Takt-Code.zip release/Takt-Setup.exe release/Takt-Portable.exe --clobber
+          gh release upload v0.6.0 release/update-manifest.json release/update-manifest.json.sig --clobber
