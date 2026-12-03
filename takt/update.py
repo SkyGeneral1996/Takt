@@ -24,7 +24,7 @@ from . import __version__
 
 API = "https://api.github.com"
 UPDATE_FORMAT = "takt-update-1"
-UPDATE_PUBLIC_KEY_HEX = "0ed8d14055d57567054f3a4b89243ce9d5039636c7d13a6c4954591c8758727c"
+UPDATE_PUBLIC_KEY_HEX = "dca5242efa54c44e0529d89f08bea2e39b06b0f6b6c2b95df5ab6a70595ef32b"
 MANIFEST_NAME = "update-manifest.json"
 MANIFEST_SIG_NAME = "update-manifest.json.sig"
 MAX_REDIRECTS = 5

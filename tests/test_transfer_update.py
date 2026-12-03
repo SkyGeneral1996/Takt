@@ -214,7 +214,7 @@ class TestUpdate(unittest.TestCase):
     def test_production_key_is_pinned(self):
         self.assertEqual(
             self.production_key,
-            "0ed8d14055d57567054f3a4b89243ce9d5039636c7d13a6c4954591c8758727c",
+            "dca5242efa54c44e0529d89f08bea2e39b06b0f6b6c2b95df5ab6a70595ef32b",
         )
 
     def test_parse_version_and_prerelease_order(self):
