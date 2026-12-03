@@ -1,10 +1,11 @@
 [project]
 name = "takt"
-version = "0.5.0"
+version = "0.6.0"
 description = "Takt — кроссплатформенный менеджер задач с синхронизацией через Яндекс.Диск"
 requires-python = ">=3.11"
 dependencies = [
-    "flet>=1.1.3",
+    "flet==1.1.4",
+    "flet-notifications==1.1.4",
     "requests>=2.32",
     "qrcode>=8.0",
     "cryptography>=44.0",
@@ -16,10 +17,22 @@ dependencies = [
 [tool.flet]
 product = "Takt"
 org = "com.takt"
+build_number = 6
 
 [tool.flet.android.permission]
 "android.permission.REQUEST_INSTALL_PACKAGES" = true
 "android.permission.POST_NOTIFICATIONS" = true
+"android.permission.ACCESS_FINE_LOCATION" = true
+"android.permission.ACCESS_COARSE_LOCATION" = true
+"android.permission.ACCESS_BACKGROUND_LOCATION" = true
+"android.permission.RECEIVE_BOOT_COMPLETED" = true
+
+[tool.flet.android]
+min_sdk_version = 23
+dependencies = ["flet-takt-arrival==0.6.0"]
+
+[tool.flet.android.dev_packages]
+"flet-takt-arrival" = "extensions/takt-arrival"
 
 [tool.flet.app]
 module = "main"

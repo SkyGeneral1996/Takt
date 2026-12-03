@@ -1,0 +1,17 @@
+name: flet_takt_arrival
+description: Native Android arrival reminders for Takt.
+version: 0.6.0
+publish_to: none
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flet: 1.1.4
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.takt.arrival
+        pluginClass: TaktArrivalPlugin

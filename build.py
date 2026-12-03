@@ -92,12 +92,13 @@ def _source_hashes(project_root: Path) -> dict[str, str]:
         path = project_root / name
         if path.is_file():
             files.add(path)
-    for name in ("takt", "assets"):
+    for name in ("takt", "assets", "extensions"):
         base = project_root / name
         if not base.is_dir():
             continue
         for path in base.rglob("*"):
             if (path.is_file() and "__pycache__" not in path.parts
+                    and not any(part in {"build", "dist"} or part.endswith(".egg-info") for part in path.relative_to(base).parts)
                     and path.suffix not in {".pyc", ".pyo"}
                     and path.name != "native_stamp.json"):
                 files.add(path)

@@ -1,0 +1,78 @@
+name: Build Takt release
+
+on:
+  push:
+    branches: [main, 'codex/release-0.6.0']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install build dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt 'flet[all]==1.1.4'
+      - name: Run tests
+        run: .venv/bin/python -m unittest discover -s tests -v
+      - name: Build native APK
+        run: .venv/bin/python tools/build_android.py --arch arm64-v8a x86_64 --no-rich-output
+      - name: Prepare Android assets
+        run: .venv/bin/python tools/package_android_assets.py --apk-dir build/apk --output release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-android
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-diagnostics
+          path: |
+            build/flutter/android/build/reports/
+            build/flutter/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python -m pip install -r requirements.txt 'flet[all]==1.1.4' pyinstaller
+      - name: Run tests
+        run: .venv/Scripts/python -m unittest discover -s tests -v
+      - name: Build Windows distributions
+        run: .venv/Scripts/python build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-windows
+          path: |
+            dist/Takt-Setup.exe
+            dist/Takt-Portable.exe
+          if-no-files-found: error
+          retention-days: 14

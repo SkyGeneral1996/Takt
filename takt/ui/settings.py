@@ -14,6 +14,8 @@ from .. import __version__
 from ..sync import YandexDiskProvider, SyncEngine
 from .editor import open_category_manager
 from .helpers import dialog_height, dialog_width
+from .places import open_places
+from .help_view import open_help
 from ..transfer import (
     TransferServer, qr_png_base64, fetch_payload, load_payload_file,
     build_payload, save_payload_file, diff_payload, apply_payload,
@@ -68,6 +70,42 @@ def open_settings(app) -> None:
     folder_f = ft.TextField(label="Папка на Диске",
                             value=store.get_meta("sync_folder", "Takt"))
     sync_status = ft.Text("", size=12)
+    places = store.list_places()
+    profile = ft.Dropdown(label="Профиль этого устройства", value=store.get_meta("device_place_id", ""),
+        options=[ft.DropdownOption(key="", text="Обычное / мобильное")]
+        + [ft.DropdownOption(key=p.id, text=f"{p.name} · ПК в этом месте") for p in places])
+    arrival_status = ft.Text(app.reminders.status_text, size=12)
+
+    async def enable_arrival(e):
+        try:
+            arrival_status.value = await app.reminders.enable()
+        except Exception as exc:
+            arrival_status.value = str(exc)
+        page.update()
+
+    async def check_arrival(e):
+        await app.reminders.reconcile()
+        arrival_status.value = app.reminders.status_text
+        page.update()
+
+    async def android_settings(e):
+        try:
+            await app.reminders.native.settings()
+        except Exception as exc:
+            arrival_status.value = str(exc)
+            page.update()
+
+    async def disable_arrival(e):
+        try:
+            await app.reminders.native.disable()
+            arrival_status.value = "Геонапоминания выключены"
+        except Exception as exc:
+            arrival_status.value = str(exc)
+        page.update()
+
+    def manage_places(e):
+        close_settings()
+        open_places(app)
 
     repo_f = ft.TextField(label="GitHub-репозиторий (owner/name)",
                           value=store.get_meta("github_repo", DEFAULT_REPO),
@@ -78,10 +116,17 @@ def open_settings(app) -> None:
     upd_status = ft.Text("", size=12)
 
     def save_settings(e=None):
+        previous_profile = store.get_meta("device_place_id", "")
+        store.set_meta("device_place_id", profile.value or "")
+        if previous_profile != (profile.value or ""):
+            app.reminders.desktop.arrived_at = None
         store.set_meta("yandex_token", (token_f.value or "").strip())
         store.set_meta("sync_folder", (folder_f.value or "Takt").strip())
         store.set_meta("github_repo", (repo_f.value or "").strip())
         store.set_meta("auto_update", "1" if auto_cb.value else "0")
+        if not store.get_meta("yandex_token") and not app.reminders.android:
+            app.reminders.desktop.synced()
+        app.reminders.refresh()
         mode_t.value = mode_text()
         page.update()
 
@@ -100,12 +145,15 @@ def open_settings(app) -> None:
                 provider = YandexDiskProvider(token)
                 engine = SyncEngine(store, provider, store.get_meta("sync_folder", "Takt"))
                 result = engine.sync()
+                app.reminders.after_sync(result)
             except Exception as ex:
                 message = f"Ошибка: {ex}"
                 last_value = None
             else:
                 message = (f"Готово: отправлено {result.pushed}, "
                            f"получено {result.applied} изменений")
+                if result.errors or result.skipped:
+                    message = "Частичная синхронизация: " + "; ".join(result.errors[:2])
                 last_value = f"Последняя синхронизация: {result.at}"
 
             def publish():
@@ -210,6 +258,21 @@ def open_settings(app) -> None:
             height=dialog_height(page, 620),
             content=ft.Column([
                 mode_t, device_t, last_t,
+                ft.OutlinedButton("Справка и FAQ", icon=ft.Icons.HELP_OUTLINE,
+                                  on_click=lambda e: open_help(app)),
+                ft.OutlinedButton("Сохранённые места", icon=ft.Icons.PLACE, on_click=manage_places),
+                profile,
+                ft.Text("Домашний ПК: выберите «Дом», сохраните и синхронизируйте. "
+                        "Задержка начнётся после первой полной синхронизации этого запуска. "
+                        "После создания места откройте настройки заново.", size=12),
+                *([arrival_status,
+                   ft.OutlinedButton("Включить геонапоминания", on_click=enable_arrival),
+                   ft.OutlinedButton("Проверить разрешения", on_click=check_arrival),
+                   ft.OutlinedButton("Настройки Android", on_click=android_settings),
+                   ft.TextButton("Выключить геонапоминания", on_click=disable_arrival),
+                   ft.Text("Разрешите точную геолокацию, затем уведомления и доступ «Всегда». "
+                           "При необходимости нажмите «Включить» ещё раз и вернитесь из настроек Android.", size=12)]
+                  if app.reminders.android else []),
                 ft.OutlinedButton("Категории", icon=ft.Icons.CATEGORY,
                                   on_click=lambda e: open_category_manager(app)),
                 ft.Divider(),

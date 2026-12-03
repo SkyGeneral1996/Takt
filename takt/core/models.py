@@ -26,7 +26,7 @@ def parse_iso(value: str) -> datetime:
 
 PRIORITY_LOW, PRIORITY_MEDIUM, PRIORITY_HIGH = 0, 1, 2
 PRIORITY_NAMES = {PRIORITY_LOW: "Низкий", PRIORITY_MEDIUM: "Средний", PRIORITY_HIGH: "Высокий"}
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -61,6 +61,7 @@ class Task:
     priority: int = PRIORITY_MEDIUM
     due_at: str | None = None          # UTC ISO
     recurrence: dict | None = None     # Recurrence.to_dict()
+    arrival: dict | None = None        # {place_id, delay_minutes}; reminder instead of time
     subtasks: list[dict] = field(default_factory=list)  # {id, title, done}
     completed: bool = False
     completed_at: str | None = None
@@ -77,6 +78,30 @@ class Task:
             raise ValueError("Файл создан более новой версией Takt")
         known = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in d.items() if k in known})
+
+    def touch(self) -> None:
+        self.updated_at = now_iso()
+
+
+@dataclass
+class Place:
+    id: str = field(default_factory=new_id)
+    name: str = "Дом"
+    latitude: float | None = None
+    longitude: float | None = None
+    radius_m: int = 150
+    created_at: str = field(default_factory=now_iso)
+    updated_at: str = field(default_factory=now_iso)
+    deleted: bool = False
+
+    def to_dict(self) -> dict:
+        return {**asdict(self), "_schema_version": SCHEMA_VERSION}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Place":
+        if int(d.get("_schema_version", SCHEMA_VERSION)) > SCHEMA_VERSION:
+            raise ValueError("Файл создан более новой версией Takt")
+        return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
     def touch(self) -> None:
         self.updated_at = now_iso()

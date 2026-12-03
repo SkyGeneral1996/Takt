@@ -10,6 +10,7 @@ from ..core.models import Task, parse_iso
 from ..core.recurrence import describe, Recurrence
 from ..core.scheduler import ReminderScheduler
 from ..core.store import Store
+from ..reminders import Reminders
 from ..sync import YandexDiskProvider, SyncEngine
 from ..update import is_android, ensure_notification_permission
 from .editor import open_task_editor
@@ -17,6 +18,7 @@ from .helpers import PRIORITY_COLORS, fmt_due, is_overdue, is_today
 from .settings import open_settings, check_updates_silent
 from . import calendar_view, lists_view, habits_view, notes_view, stats_view
 from . import dashboard_view
+from .help_view import open_help
 
 FILTERS = [("all", "Все"), ("today", "Сегодня"), ("overdue", "Просроченные"),
            ("done", "Выполненные")]
@@ -85,6 +87,8 @@ class TaktApp:
             title=ft.Text("Takt", weight=ft.FontWeight.BOLD),
             center_title=False,
             actions=[
+                ft.IconButton(ft.Icons.HELP_OUTLINE, tooltip="Справка и FAQ",
+                              on_click=lambda e: open_help(self)),
                 ft.IconButton(ft.Icons.SYNC, tooltip="Синхронизировать",
                               on_click=lambda e: self.sync_now()),
                 self.theme_btn,
@@ -102,11 +106,17 @@ class TaktApp:
         page.on_resized = self._on_resized
         self.show_section("dashboard")
 
-        self.scheduler = ReminderScheduler(store, self.on_reminder)
+        self.reminders = Reminders(self)
+        self.scheduler = ReminderScheduler(store, self.on_reminder, on_tick=self.reminders.tick)
         self.scheduler.start()
         self.refresh()
         if store.get_meta("yandex_token"):
             threading.Thread(target=self._sync_worker, daemon=True).start()
+        elif not self.reminders.android:
+            self.reminders.desktop.synced()
+        if isinstance(page, ft.Page):
+            page.on_app_lifecycle_state_change = self._lifecycle
+            page.on_close = self._close
         if is_android() and store.get_meta("notif_perm_asked") != "1":
             store.set_meta("notif_perm_asked", "1")
             ensure_notification_permission()
@@ -119,7 +129,16 @@ class TaktApp:
         self.page.update()
 
     def on_reminder(self, task: Task) -> None:
-        self.notify(f"Напоминание: {task.title} (срок {fmt_due(task.due_at)})")
+        self.reminders.deliver(task)
+
+    def _lifecycle(self, e):
+        if e.state == ft.AppLifecycleState.RESUME:
+            self.reminders.refresh()
+
+    def _close(self, e):
+        self.reminders.close()
+        self.scheduler.stop()
+        self.store.close()
 
     # ---------- фильтры ----------
 
@@ -243,14 +262,17 @@ class TaktApp:
             engine = SyncEngine(self.store, provider,
                                 self.store.get_meta("sync_folder", "Takt"))
             result = engine.sync()
+            self.reminders.after_sync(result)
         except Exception as ex:
             message = f"Ошибка синхронизации: {ex}"
             applied = 0
             failed = True
         else:
             message = f"Синхронизация: получено {result.applied} изменений"
+            if result.errors or result.skipped:
+                message += "; не все данные получены: " + "; ".join(result.errors[:2])
             applied = result.applied
-            failed = False
+            failed = bool(result.errors or result.skipped)
 
         async def publish():
             self.refresh()
@@ -288,6 +310,8 @@ class TaktApp:
         return tasks
 
     def refresh(self):
+        if hasattr(self, "reminders"):
+            self.reminders.refresh()
         if self.section == "tasks":
             self.refresh_tasks()
         else:
@@ -322,6 +346,10 @@ class TaktApp:
 
     def task_card(self, t: Task, cat_names: dict) -> ft.Control:
         meta: list[ft.Control] = []
+        if t.arrival:
+            place = self.store.get_place(t.arrival["place_id"])
+            meta.append(ft.Text(f"По прибытию: {place.name if place else 'место удалено'} · "
+                                f"через {t.arrival['delay_minutes']} мин", size=12))
         if t.due_at:
             overdue = is_overdue(t.due_at) and not t.completed
             meta.append(ft.Text(

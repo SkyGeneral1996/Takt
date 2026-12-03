@@ -12,12 +12,14 @@ class ReminderScheduler:
 
     def __init__(self, store: Store, on_reminder: Callable[[Task], None],
                  interval_sec: float = 30.0,
-                 on_error: Callable[[Task, Exception], None] | None = None):
+                 on_error: Callable[[Task, Exception], None] | None = None,
+                 on_tick: Callable[[], None] | None = None):
         if interval_sec <= 0:
             raise ValueError("Интервал напоминаний должен быть положительным")
         self.store = store
         self.on_reminder = on_reminder
         self.on_error = on_error
+        self.on_tick = on_tick
         self.interval = interval_sec
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -38,6 +40,8 @@ class ReminderScheduler:
         while not self._stop.wait(self.interval):
             try:
                 self.check_once()
+                if self.on_tick:
+                    self.on_tick()
             except Exception:
                 pass
 
@@ -45,7 +49,7 @@ class ReminderScheduler:
         now = parse_iso(now_iso())
         notified = 0
         for task in self.store.list_tasks(include_completed=False):
-            if not task.due_at:
+            if not task.due_at or task.arrival:
                 continue
             try:
                 due = parse_iso(task.due_at)

@@ -77,6 +77,10 @@ class BuildTestCase(unittest.TestCase):
         self.assertNotEqual(changed["native"], original)
 
     def test_write_native_stamp_does_not_run_pack_and_is_deterministic(self):
+        # Warm the Windows platform cache before mocking subprocess.run; otherwise
+        # platform.win32_ver may consume a MagicMock instead of command output.
+        build.platform.uname()
+        build.platform.platform()
         with patch.object(build.subprocess, "run") as run:
             first = build.write_native_stamp(self.root)
             second = build.compute_native_stamp(self.root)

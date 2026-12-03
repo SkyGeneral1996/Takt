@@ -174,9 +174,9 @@ class TestStoreIntegrity(unittest.TestCase):
             conn.close()
         store = Store(path, device_id="legacy-device")
         try:
-            self.assertEqual(store._conn.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(store._conn.execute("PRAGMA user_version").fetchone()[0], 2)
             self.assertEqual(store.completions_for("task-1"), ["2026-11-20T09:00:00+00:00"])
-            self.assertTrue(path.with_name("legacy.pre-v1.db").exists())
+            self.assertTrue(path.with_name("legacy.pre-v2.db").exists())
             self.assertTrue(any(e["entity"] == "completion" for e in store.local_events()))
         finally:
             store.close()

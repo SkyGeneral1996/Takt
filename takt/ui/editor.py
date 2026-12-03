@@ -49,6 +49,25 @@ def open_task_editor(app, task: Task | None = None) -> None:
 
     due_f = ft.TextField(label="Срок (ГГГГ-ММ-ДД ЧЧ:ММ)", value=to_user_input(task.due_at),
                          hint_text="например: 2026-12-01 18:00")
+    places = store.list_places()
+    reminder_dd = ft.Dropdown(label="Напоминание", value="arrival" if task.arrival else "time",
+        options=[ft.DropdownOption(key="time", text="По сроку"),
+                 ft.DropdownOption(key="arrival", text="По прибытию")])
+    place_dd = ft.Dropdown(label="Сохранённое место",
+        value=task.arrival["place_id"] if task.arrival else (places[0].id if places else None),
+        options=[ft.DropdownOption(key=p.id, text=p.name) for p in places])
+    delay_f = ft.TextField(label="Находиться в месте, минут", value=str(
+        task.arrival["delay_minutes"] if task.arrival else 10), keyboard_type=ft.KeyboardType.NUMBER)
+    arrival_group = ft.Column([place_dd, delay_f,
+        ft.Text("Места создаются в Настройках → Сохранённые места. Для Android нужны "
+                "координаты и фоновые разрешения. Для ПК назначьте профиль устройства.", size=12)],
+        visible=bool(task.arrival))
+
+    def reminder_changed(e):
+        arrival_group.visible = reminder_dd.value == "arrival"
+        page.update()
+
+    reminder_dd.on_select = reminder_changed
     error_t = ft.Text("", color=ft.Colors.RED, size=12)
 
     rec = Recurrence.from_dict(task.recurrence) if task.recurrence else None
@@ -111,6 +130,19 @@ def open_task_editor(app, task: Task | None = None) -> None:
     rebuild_subtasks()
 
     def save(e):
+        arrival = None
+        if reminder_dd.value == "arrival":
+            try:
+                delay = int(delay_f.value or "10")
+                if not 1 <= delay <= 1440:
+                    raise ValueError()
+                if not place_dd.value or not store.get_place(place_dd.value):
+                    error_t.value = "Сначала создайте и выберите сохранённое место"
+                    page.update(); return
+                arrival = {"place_id": place_dd.value, "delay_minutes": delay}
+            except ValueError:
+                error_t.value = "Задержка должна быть целым числом от 1 до 1440 минут"
+                page.update(); return
         title = (title_f.value or "").strip()
         if not title:
             error_t.value = "Введите название задачи"
@@ -127,6 +159,7 @@ def open_task_editor(app, task: Task | None = None) -> None:
         task.notes = (notes_f.value or "").strip()
         task.priority = int(prio_dd.value or PRIORITY_MEDIUM)
         task.due_at = due.isoformat(timespec="milliseconds") if due else None
+        task.arrival = arrival
         task.tags = [t.strip() for t in (tags_f.value or "").split(",") if t.strip()]
         task.subtasks = list(subtask_rows)
 
@@ -193,6 +226,7 @@ def open_task_editor(app, task: Task | None = None) -> None:
                 ft.Row([cat_dd, prio_dd], spacing=8),
                 new_cat_f,
                 due_f,
+                reminder_dd, arrival_group,
                 ft.Row([freq_dd, interval_f], spacing=8),
                 weekdays_row,
                 tags_f,

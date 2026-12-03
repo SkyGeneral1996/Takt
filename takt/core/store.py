@@ -11,16 +11,16 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .models import (SCHEMA_VERSION, Task, Category, Recurrence, CheckList,
-                     Habit, Note, new_id, now_iso, parse_iso)
+                     Habit, Note, Place, new_id, now_iso, parse_iso)
 from .recurrence import (FREQ_DAILY, FREQ_MONTHLY, FREQ_WEEKDAYS, FREQ_WEEKLY,
                          local_timezone_name, next_after)
 
 ENTITY_TABLES = {"task": "tasks", "category": "categories",
-                 "list": "lists", "habit": "habits", "note": "notes"}
+                 "list": "lists", "habit": "habits", "note": "notes", "place": "places"}
 ENTITY_MODELS = {"task": Task, "category": Category, "list": CheckList,
-                 "habit": Habit, "note": Note}
+                 "habit": Habit, "note": Note, "place": Place}
 INTERNAL_FIELDS = {"_schema_version", "_field_clocks", "_checks_clocks"}
-DB_VERSION = 1
+DB_VERSION = 2
 _EMPTY_CLOCK = (datetime.min.replace(tzinfo=timezone.utc), "", "")
 
 
@@ -65,7 +65,7 @@ class Store:
 
     def _backup_before_migration(self, path: Path) -> None:
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
-        if version != 0 or path.suffix in {"", ":memory:"}:
+        if version >= DB_VERSION or path.suffix in {"", ":memory:"}:
             return
         tables = self._conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' "
@@ -86,6 +86,11 @@ class Store:
         if version > DB_VERSION:
             raise ValueError("База данных создана более новой версией Takt")
         self._conn.executescript("""
+            CREATE TABLE IF NOT EXISTS places(
+                id TEXT PRIMARY KEY, data TEXT NOT NULL,
+                updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+                source_device_id TEXT NOT NULL DEFAULT '',
+                source_event_id TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS tasks(
                 id TEXT PRIMARY KEY, data TEXT NOT NULL,
                 updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
@@ -299,6 +304,19 @@ class Store:
         elif entity == "note":
             cls._validate_text(payload, "title")
             cls._validate_text(payload, "text")
+        elif entity == "place":
+            cls._validate_text(payload, "name")
+            lat, lon = payload.get("latitude"), payload.get("longitude")
+            if (lat is None) != (lon is None):
+                raise ValueError("Укажите обе координаты места")
+            for value, limit in ((lat, 90), (lon, 180)):
+                if value is not None and (isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(value) or not -limit <= value <= limit):
+                    raise ValueError("Некорректные координаты места")
+            radius = payload.get("radius_m", 150)
+            if type(radius) is not int or not 100 <= radius <= 10000:
+                raise ValueError("Радиус должен быть от 100 до 10000 метров")
 
     @staticmethod
     def _validate_text(payload: dict, key: str) -> None:
@@ -313,6 +331,14 @@ class Store:
 
     @staticmethod
     def _validate_task(payload: dict) -> None:
+        arrival = payload.get("arrival")
+        if arrival is not None:
+            if (not isinstance(arrival, dict) or set(arrival) != {"place_id", "delay_minutes"}
+                    or not isinstance(arrival["place_id"], str) or not arrival["place_id"]
+                    or len(arrival["place_id"]) > 256
+                    or type(arrival["delay_minutes"]) is not int
+                    or not 1 <= arrival["delay_minutes"] <= 1440):
+                raise ValueError("Некорректное напоминание по прибытию")
         Store._validate_text(payload, "title")
         Store._validate_text(payload, "notes")
         if not isinstance(payload.get("completed"), bool):
@@ -820,6 +846,25 @@ class Store:
         return [{"task_id": row["task_id"], "at": row["at"]} for row in rows]
 
     # ---------- lists, habits, notes ----------
+
+    def save_place(self, place: Place) -> Place:
+        self._validate_entity_payload("place", place.id, place.to_dict())
+        with self._lock, self._conn:
+            self._write_entity("place", place)
+        return place
+
+    def get_place(self, place_id: str) -> Place | None:
+        with self._lock:
+            return self._read_entity("place", place_id)
+
+    def list_places(self) -> list[Place]:
+        with self._lock:
+            rows = self._conn.execute("SELECT data FROM places WHERE deleted=0").fetchall()
+        return sorted((Place.from_dict(json.loads(r["data"])) for r in rows), key=lambda p: p.name)
+
+    def delete_place(self, place_id: str) -> None:
+        with self._lock, self._conn:
+            self._delete_entity("place", place_id)
 
     def save_list(self, lst: CheckList) -> CheckList:
         with self._lock, self._conn:
