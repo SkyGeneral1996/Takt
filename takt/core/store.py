@@ -6,7 +6,7 @@ import math
 import re
 import sqlite3
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -679,6 +679,11 @@ class Store:
         event_id = new_id()
         row = self._conn.execute(
             f"SELECT * FROM {table} WHERE id=?", (obj.id,)).fetchone()
+        # A local edit must sort after the version it replaces, even when
+        # multiple writes share one clock tick (or the system clock moves back).
+        if row and parse_iso(obj.updated_at) <= parse_iso(row["updated_at"]):
+            obj.updated_at = (parse_iso(row["updated_at"]) + timedelta(
+                milliseconds=1)).isoformat(timespec="milliseconds")
         payload = self._prepare_payload(entity, obj, event_id, row)
         self._conn.execute(
             f"INSERT INTO {table}(id,data,updated_at,deleted,source_device_id,source_event_id) "

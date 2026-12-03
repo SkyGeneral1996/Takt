@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -76,16 +77,18 @@ class TestStore(unittest.TestCase):
         self.assertEqual(len(self.store.completions_for(t.id)), 1)
 
     def test_complete_recurring_advances(self):
-        base = now_utc() - timedelta(days=1)
+        current = dt(2026, 11, 24)
+        base = current - timedelta(days=1)
         t = self.store.save_task(Task(
             title="Зарядка",
             due_at=base.isoformat(),
-            recurrence=Recurrence("daily").to_dict(),
+            recurrence=Recurrence("daily", timezone="UTC").to_dict(),
             subtasks=[{"id": "s1", "title": "разминка", "done": True}]))
-        nxt = self.store.complete_task(t.id)
+        with patch("takt.core.store.now_iso", return_value=current.isoformat()):
+            nxt = self.store.complete_task(t.id)
         self.assertFalse(nxt.completed)
         self.assertEqual(parse_iso(nxt.due_at).date(),
-                         (now_utc() + timedelta(days=1)).date())
+                         (current + timedelta(days=1)).date())
         self.assertFalse(nxt.subtasks[0]["done"])
         self.assertEqual(len(self.store.completions_for(t.id)), 1)
 
@@ -130,10 +133,12 @@ class TestSyncMerge(unittest.TestCase):
         self.sync(self.a, self.b)
         tb = self.b.get_task(t.id)
         tb.title = "Правка на B"
-        self.b.save_task(tb)
+        with patch("takt.core.models.now_iso", return_value=dt(2027, 1, 1).isoformat()):
+            self.b.save_task(tb)
         ta = self.a.get_task(t.id)
         ta.title = "Более поздняя правка на A"
-        self.a.save_task(ta)
+        with patch("takt.core.models.now_iso", return_value=dt(2027, 1, 2).isoformat()):
+            self.a.save_task(ta)
         self.sync(self.b, self.a)
         self.sync(self.a, self.b)
         self.assertEqual(self.a.get_task(t.id).title, "Более поздняя правка на A")
@@ -143,6 +148,14 @@ class TestSyncMerge(unittest.TestCase):
         t = self.a.save_task(Task(title="Удаляемая"))
         self.sync(self.a, self.b)
         self.a.delete_task(t.id)
+        self.sync(self.a, self.b)
+        self.assertIsNone(self.b.get_task(t.id))
+
+    def test_same_tick_delete_propagates(self):
+        with patch("takt.core.models.now_iso", return_value=dt(2027, 1, 1).isoformat()):
+            t = self.a.save_task(Task(title="Same clock tick"))
+            self.sync(self.a, self.b)
+            self.a.delete_task(t.id)
         self.sync(self.a, self.b)
         self.assertIsNone(self.b.get_task(t.id))
 

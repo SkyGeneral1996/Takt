@@ -76,7 +76,7 @@ class InstallerTestCase(unittest.TestCase):
             "version": "0.3.1",
             "files": managed,
         }), encoding="utf-8")
-        return dest
+        return dest.resolve()
 
     def fake_registry(self, values, *, open_error=None):
         key = FakeKey(values)

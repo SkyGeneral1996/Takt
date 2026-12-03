@@ -138,7 +138,7 @@ class BuildTestCase(unittest.TestCase):
         previous = Path.cwd()
         try:
             os.chdir(elsewhere)
-            self.assertEqual(build.find_flet(nested), executable)
+            self.assertEqual(build.find_flet(nested), executable.resolve())
         finally:
             os.chdir(previous)
 
